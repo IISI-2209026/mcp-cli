@@ -44,7 +44,7 @@ cargo install --git https://github.com/iisi-2209026/mcp-cli
 npm install -g @patrick85081/mcp-cli
 ```
 
-npm package 是一層很薄的 wrapper，會從相同版本的 GitHub Release tag 下載原生 `mcp-cli` binary。例如 `@patrick85081/mcp-cli@0.2.2` 會下載 `v0.2.2` 的 assets。
+npm package 是一層很薄的 wrapper，會從相同版本的 GitHub Release tag 下載原生 `mcp-cli` binary。例如 `@patrick85081/mcp-cli@0.2.3` 會下載 `v0.2.3` 的 assets。
 
 ### 2. 建立設定檔
 

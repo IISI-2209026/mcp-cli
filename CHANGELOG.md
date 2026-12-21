@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.3] - 2026-12-22
+
+### Changed
+
+- **npm 發布改用 trusted publishing (OIDC)**
+  - 移除 workflow 中的 `NPM_TOKEN`，改由 GitHub Actions OIDC 驗證。
+  - `package.json` 的 repository 網址大小寫與 GitHub 一致，以通過 provenance 驗證。
+
+---
+
 ## [0.2.2] - 2026-12-21
 
 ### Fixed

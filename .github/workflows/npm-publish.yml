@@ -48,7 +48,5 @@ jobs:
           registry-url: https://registry.npmjs.org
 
       - name: Publish to npm
-        # 業務動機：以 public 權限發布 scoped package，並使用 GitHub Secret NPM_TOKEN 進行身分驗證
+        # 業務動機：以 public 權限發布 scoped package，並透過 npm trusted publishing (OIDC) 驗證，不使用長期 token
         run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
