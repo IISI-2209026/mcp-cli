@@ -357,7 +357,11 @@ mod tests {
         });
         let out = format_tool_result(&result);
         let line = out.lines().next().unwrap();
-        let path = line.split("saved to ").nth(1).unwrap().trim_end_matches(']');
+        let path = line
+            .split("saved to ")
+            .nth(1)
+            .unwrap()
+            .trim_end_matches(']');
         assert_eq!(std::fs::read(path).unwrap(), b"hello");
         assert!(path.ends_with(".png"));
         assert!(out.ends_with("meta"));

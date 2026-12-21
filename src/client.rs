@@ -54,10 +54,7 @@ pub fn resolve_executable(command: &str) -> String {
             .collect();
 
         // 1. 若已經是相對或絕對路徑但缺少副檔名
-        if cmd_path
-            .parent()
-            .is_some_and(|p| !p.as_os_str().is_empty())
-        {
+        if cmd_path.parent().is_some_and(|p| !p.as_os_str().is_empty()) {
             for ext in &extensions {
                 let with_ext = format!("{}{}", command, ext.to_lowercase());
                 if Path::new(&with_ext).is_file() {
@@ -444,7 +441,8 @@ impl SseParser {
         if line.is_empty() {
             self.dispatch(events);
         } else if let Some(value) = line.strip_prefix("data:") {
-            self.data.push(value.strip_prefix(' ').unwrap_or(value).to_string());
+            self.data
+                .push(value.strip_prefix(' ').unwrap_or(value).to_string());
         }
     }
 
