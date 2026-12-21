@@ -3,13 +3,13 @@
   "version": "0.2.2",
   "description": "npm wrapper for the mcp-cli native binary",
   "license": "MIT",
-  "homepage": "https://github.com/iisi-2209026/mcp-cli#readme",
+  "homepage": "https://github.com/IISI-2209026/mcp-cli#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/iisi-2209026/mcp-cli.git"
+    "url": "git+https://github.com/IISI-2209026/mcp-cli.git"
   },
   "bugs": {
-    "url": "https://github.com/iisi-2209026/mcp-cli/issues"
+    "url": "https://github.com/IISI-2209026/mcp-cli/issues"
   },
   "bin": {
     "mcp-cli": "bin/mcp-cli.js"
