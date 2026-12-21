@@ -228,23 +228,79 @@ pub fn format_tool_schema(server_name: &str, tool: &ToolInfo) -> String {
 }
 
 pub fn format_tool_result(result: &serde_json::Value) -> String {
-    // Replicates TS formatToolResult:
-    // Extract text content from MCP content array if present
+    // Extract text content from MCP content array if present;
+    // image blocks are saved to a temp file and referenced by path
     if let Some(obj) = result.as_object() {
         if let Some(content) = obj.get("content").and_then(|c| c.as_array()) {
-            let text_parts: Vec<&str> = content
-                .iter()
-                .filter(|c| c.get("type").and_then(|t| t.as_str()) == Some("text"))
-                .filter_map(|c| c.get("text").and_then(|t| t.as_str()))
-                .collect();
+            let mut parts: Vec<String> = Vec::new();
+            for block in content {
+                match block.get("type").and_then(|t| t.as_str()) {
+                    Some("text") => {
+                        if let Some(text) = block.get("text").and_then(|t| t.as_str()) {
+                            parts.push(text.to_string());
+                        }
+                    }
+                    Some("image") => parts.push(describe_image_block(block)),
+                    _ => {}
+                }
+            }
 
-            if !text_parts.is_empty() {
-                return text_parts.join("\n");
+            if !parts.is_empty() {
+                return parts.join("\n");
             }
         }
     }
 
     serde_json::to_string_pretty(result).unwrap_or_default()
+}
+
+fn describe_image_block(block: &serde_json::Value) -> String {
+    let mime = block
+        .get("mimeType")
+        .and_then(|m| m.as_str())
+        .unwrap_or("application/octet-stream");
+    let data = block.get("data").and_then(|d| d.as_str()).unwrap_or("");
+
+    match save_image(mime, data) {
+        Ok(path) => format!("[image: {}, saved to {}]", mime, path.display()),
+        Err(e) => format!("[image: {}, failed to save: {}]", mime, e),
+    }
+}
+
+fn image_extension(mime: &str) -> &'static str {
+    match mime {
+        "image/png" => "png",
+        "image/jpeg" | "image/jpg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/svg+xml" => "svg",
+        "image/bmp" => "bmp",
+        _ => "bin",
+    }
+}
+
+fn save_image(mime: &str, data: &str) -> Result<std::path::PathBuf, String> {
+    use base64::Engine;
+
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data.trim())
+        .map_err(|e| format!("invalid base64: {}", e))?;
+
+    let dir = std::env::temp_dir().join("mcp-cli");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let path = dir.join(format!(
+        "image-{}-{}.{}",
+        nanos,
+        std::process::id(),
+        image_extension(mime)
+    ));
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path)
 }
 
 pub fn format_json(data: &serde_json::Value) -> String {
@@ -288,5 +344,23 @@ mod tests {
         // Since test env might have different terminal flags, check result contains "Error: "
         let formatted = format_error("Something went wrong");
         assert!(formatted.contains("Error: Something went wrong"));
+    }
+
+    #[test]
+    fn test_format_tool_result_saves_image() {
+        // 業務動機：圖片內容區塊不可被丟棄，必須存檔並回報路徑
+        let result = serde_json::json!({
+            "content": [
+                {"type": "image", "data": "aGVsbG8=", "mimeType": "image/png"},
+                {"type": "text", "text": "meta"}
+            ]
+        });
+        let out = format_tool_result(&result);
+        let line = out.lines().next().unwrap();
+        let path = line.split("saved to ").nth(1).unwrap().trim_end_matches(']');
+        assert_eq!(std::fs::read(path).unwrap(), b"hello");
+        assert!(path.ends_with(".png"));
+        assert!(out.ends_with("meta"));
+        let _ = std::fs::remove_file(path);
     }
 }

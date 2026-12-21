@@ -413,6 +413,53 @@ impl StdioClient {
 // Http Client Implementation (Streamable HTTP)
 // ============================================================================
 
+/// 增量解析 SSE：網路 chunk 可能在任意位置切斷一行（例如夾帶 base64 圖片的大型 data 行），
+/// 因此必須先累積位元組，等到完整行與完整事件後才輸出。
+#[derive(Default)]
+struct SseParser {
+    buf: Vec<u8>,
+    data: Vec<String>,
+}
+
+impl SseParser {
+    fn push(&mut self, chunk: &[u8], events: &mut Vec<String>) {
+        self.buf.extend_from_slice(chunk);
+        while let Some(pos) = self.buf.iter().position(|&b| b == b'\n') {
+            let line_bytes: Vec<u8> = self.buf.drain(..=pos).collect();
+            let line = String::from_utf8_lossy(&line_bytes);
+            self.handle_line(line.trim_end_matches(['\r', '\n']), events);
+        }
+    }
+
+    fn finish(&mut self, events: &mut Vec<String>) {
+        if !self.buf.is_empty() {
+            let rest = std::mem::take(&mut self.buf);
+            let line = String::from_utf8_lossy(&rest).into_owned();
+            self.handle_line(line.trim_end_matches(['\r', '\n']), events);
+        }
+        self.dispatch(events);
+    }
+
+    fn handle_line(&mut self, line: &str, events: &mut Vec<String>) {
+        if line.is_empty() {
+            self.dispatch(events);
+        } else if let Some(value) = line.strip_prefix("data:") {
+            self.data.push(value.strip_prefix(' ').unwrap_or(value).to_string());
+        }
+    }
+
+    fn dispatch(&mut self, events: &mut Vec<String>) {
+        if self.data.is_empty() {
+            return;
+        }
+        let joined = self.data.join("\n");
+        self.data.clear();
+        if !joined.trim().is_empty() {
+            events.push(joined);
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct HttpClient {
     server_name: String,
@@ -532,26 +579,40 @@ impl HttpClient {
         if content_type.contains("text/event-stream") {
             // Streaming SSE response
             let mut stream = response.bytes_stream();
-            while let Some(chunk_res) = stream.next().await {
-                let chunk = chunk_res.map_err(|e| {
-                    server_connection_error(&self.server_name, &format!("SSE read failed: {}", e))
-                })?;
-                let text = String::from_utf8_lossy(&chunk);
-                for line in text.lines() {
-                    if line.starts_with("data:") {
-                        let data_json = line.trim_start_matches("data:").trim();
-                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(data_json) {
-                            if let Some(error) = val.get("error") {
-                                let msg = error
-                                    .get("message")
-                                    .and_then(|m| m.as_str())
-                                    .unwrap_or("Unknown error");
-                                return Err(tool_execution_error(method, &self.server_name, msg));
-                            } else if let Some(result) = val.get("result") {
-                                return Ok(result.clone());
-                            }
+            let mut parser = SseParser::default();
+            let mut events: Vec<String> = Vec::new();
+            loop {
+                let chunk = match stream.next().await {
+                    Some(chunk_res) => Some(chunk_res.map_err(|e| {
+                        server_connection_error(
+                            &self.server_name,
+                            &format!("SSE read failed: {}", e),
+                        )
+                    })?),
+                    None => None,
+                };
+
+                match &chunk {
+                    Some(bytes) => parser.push(bytes, &mut events),
+                    None => parser.finish(&mut events),
+                }
+
+                for data_json in events.drain(..) {
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&data_json) {
+                        if let Some(error) = val.get("error") {
+                            let msg = error
+                                .get("message")
+                                .and_then(|m| m.as_str())
+                                .unwrap_or("Unknown error");
+                            return Err(tool_execution_error(method, &self.server_name, msg));
+                        } else if let Some(result) = val.get("result") {
+                            return Ok(result.clone());
                         }
                     }
+                }
+
+                if chunk.is_none() {
+                    break;
                 }
             }
             Err(server_connection_error(
@@ -895,6 +956,30 @@ pub async fn get_connection(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn test_sse_parser_reassembles_event_split_across_chunks() {
+        // 業務動機：大型 data 行（如 base64 圖片）會被切成多個網路 chunk，不可因此遺失回應
+        let payload = format!("{{\"result\":{{\"data\":\"{}\"}}}}", "A".repeat(50_000));
+        let raw = format!("data: \n\ndata: {}\n\n", payload);
+        let mut parser = SseParser::default();
+        let mut events = Vec::new();
+        for chunk in raw.as_bytes().chunks(777) {
+            parser.push(chunk, &mut events);
+        }
+        parser.finish(&mut events);
+        assert_eq!(events, vec![payload]);
+    }
+
+    #[test]
+    fn test_sse_parser_handles_crlf_and_unterminated_tail() {
+        let mut parser = SseParser::default();
+        let mut events = Vec::new();
+        parser.push(b"data: {\"a\":1}\r\n\r\ndata: {\"b\":2}", &mut events);
+        assert_eq!(events, vec!["{\"a\":1}".to_string()]);
+        parser.finish(&mut events);
+        assert_eq!(events.len(), 2);
+    }
     use super::*;
 
     #[test]
