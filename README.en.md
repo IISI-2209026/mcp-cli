@@ -701,4 +701,4 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 npm install -g @patrick85081/mcp-cli
 ```
 
-The npm package is a thin wrapper that downloads the native `mcp-cli` binary from the matching GitHub Release tag. For example, `@patrick85081/mcp-cli@0.2.1` downloads assets from `v0.2.1`.
+The npm package is a thin wrapper that downloads the native `mcp-cli` binary from the matching GitHub Release tag. For example, `@patrick85081/mcp-cli@0.2.2` downloads assets from `v0.2.2`.

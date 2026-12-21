@@ -1,6 +1,6 @@
 {
   "name": "@patrick85081/mcp-cli",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "npm wrapper for the mcp-cli native binary",
   "license": "MIT",
   "homepage": "https://github.com/iisi-2209026/mcp-cli#readme",

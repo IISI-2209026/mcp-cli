@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.2] - 2026-12-21
+
+### Fixed
+
+- **HTTP SSE 回應解析**
+  - 修復大型 SSE `data:` 行（例如 base64 圖片）被網路 chunk 切斷時解析失敗，導致誤報 `Failed to connect to server`。
+
+### Added
+
+- **圖片內容輸出**
+  - `call` 遇到 `image` 內容區塊時，會解碼並存至暫存目錄 `mcp-cli/`，並輸出檔案路徑。
+
+---
+
 ## [0.2.1] - 2026-11-09
 
 ### Changed
